@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Two-Wheel Number Puzzle</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    .mono-num {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Smooth button press feel */
+    .wheel-center-btn {
+      transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, background-color 0.2s ease;
+    }
+    .wheel-center-btn:hover {
+      transform: translate(-50%, -50%) scale(1.07);
+    }
+    .wheel-center-btn:active {
+      transform: translate(-50%, -50%) scale(0.94);
+    }
+
+    /* Custom subtle grid background for puzzle stage */
+    .puzzle-stage {
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Main Workspace -->
+  <main class="relative flex-1 flex flex-col w-full min-h-screen">
+
+    <!-- Top Bar: Upper-Left Control Panel (L:, R:, Generate) + Secondary Utilities -->
+    <header class="w-full px-4 pt-4 sm:px-6 sm:pt-6 flex flex-wrap items-start justify-between gap-4 z-20 pointer-events-none">
+
+      <!-- Required Upper-Left Control Box -->
+      <section aria-label="Wheel Generator Controls" class="pointer-events-auto bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-lg shadow-slate-200/50 rounded-2xl p-3.5 sm:p-4 flex items-center gap-3.5">
+        <!-- Stacked L: and R: inputs -->
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center gap-2">
+            <label for="txtL" class="w-5 text-right font-bold text-slate-700 text-sm sm:text-base">L:</label>
+            <input
+              id="txtL"
+              type="number"
+              min="3"
+              max="36"
+              value="6"
+              aria-label="Number of vertices on Left Wheel"
+              class="w-16 sm:w-20 px-2.5 py-1.5 text-sm sm:text-base font-semibold mono-num text-slate-900 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"
+            />
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="txtR" class="w-5 text-right font-bold text-slate-700 text-sm sm:text-base">R:</label>
+            <input
+              id="txtR"
+              type="number"
+              min="3"
+              max="36"
+              value="6"
+              aria-label="Number of vertices on Right Wheel"
+              class="w-16 sm:w-20 px-2.5 py-1.5 text-sm sm:text-base font-semibold mono-num text-slate-900 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition"
+            />
+          </div>
+        </div>
+
+        <!-- Generate Button to the right of textboxes -->
+        <button
+          id="btnGenerate"
+          type="button"
+          class="self-stretch px-4 sm:px-5 py-2.5 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-semibold text-sm sm:text-base rounded-xl shadow-md shadow-slate-900/15 transition cursor-pointer flex items-center justify-center"
+        >
+          Generate
+        </button>
+      </section>
+
+      <!-- Secondary Status & Action Controls -->
+      <section aria-label="Puzzle Status and Actions" class="pointer-events-auto bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-lg shadow-slate-200/50 rounded-2xl px-4 py-3 flex flex-wrap items-center gap-3 sm:gap-4">
+        <div class="flex items-center gap-2 pr-2 border-r border-slate-200">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Moves</span>
+          <span id="moveCounter" class="mono-num text-base sm:text-lg font-bold text-slate-800">0</span>
+        </div>
+
+        <div id="statusBadge" class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors">
+          Solved
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            id="btnScramble"
+            type="button"
+            class="px-3 py-1.5 text-xs sm:text-sm font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl transition active:scale-95 cursor-pointer"
+          >
+            Scramble
+          </button>
+          <button
+            id="btnReset"
+            type="button"
+            class="px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl transition active:scale-95 cursor-pointer"
+          >
+            Reset
+          </button>
+        </div>
+      </section>
+    </header>
+
+    <!-- Validation / Feedback Message Banner (No alert() used) -->
+    <div id="messageToast" role="status" aria-live="polite" class="fixed top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-200">
+      <div id="messageToastText" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-medium shadow-lg"></div>
+    </div>
+
+    <!-- Interactive Puzzle Canvas Container -->
+    <div id="canvasWrapper" class="puzzle-stage relative flex-1 w-full flex items-center justify-center overflow-hidden">
+      <canvas id="puzzleCanvas" class="block w-full h-full"></canvas>
+
+      <!-- Center Wheel Button L (Positioned dynamically at exact center of Left Wheel) -->
+      <button
+        id="btnRotateL"
+        type="button"
+        title="Rotate Left Wheel Clockwise (Shortcut: L or Left Arrow)"
+        aria-label="Rotate Left Wheel Clockwise"
+        class="wheel-center-btn absolute z-10 w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-lg sm:text-xl shadow-lg shadow-indigo-600/35 border-2 border-white flex flex-col items-center justify-center cursor-pointer"
+      >
+        <span class="leading-none">L</span>
+        <span class="text-[10px] font-medium opacity-85 leading-none mt-0.5">↻</span>
+      </button>
+
+      <!-- Center Wheel Button R (Positioned dynamically at exact center of Right Wheel) -->
+      <button
+        id="btnRotateR"
+        type="button"
+        title="Rotate Right Wheel Counterclockwise (Shortcut: R or Right Arrow)"
+        aria-label="Rotate Right Wheel Counterclockwise"
+        class="wheel-center-btn absolute z-10 w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-lg sm:text-xl shadow-lg shadow-emerald-600/35 border-2 border-white flex flex-col items-center justify-center cursor-pointer"
+      >
+        <span class="leading-none">R</span>
+        <span class="text-[10px] font-medium opacity-85 leading-none mt-0.5">↺</span>
+      </button>
+    </div>
+
+    <!-- Subtle Footer Legend -->
+    <footer class="w-full px-4 py-2.5 bg-white/80 backdrop-blur-sm border-t border-slate-200/80 text-xs text-slate-500 flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
+      <span class="flex items-center gap-1.5">
+        <span class="inline-block w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+        <span><strong>L</strong> rotates left wheel clockwise</span>
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+        <span><strong>R</strong> rotates right wheel counterclockwise</span>
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-amber-200"></span>
+        <span>Shared intersection vertices</span>
+      </span>
+    </footer>
+  </main>
+
+  <script>
+    /**
+     * Two-Wheel Number Puzzle (Hungarian Rings Variant)
+     *
+     * State & Geometry Architecture:
+     * - Left wheel has L vertices indexed 0 .. L-1 in clockwise order:
+     *     Index 0: Top intersection vertex (initially holds 1)
+     *     Index 1: Bottom intersection vertex (initially holds 2)
+     *     Index 2 .. L-1: Remaining left-wheel vertices going clockwise from bottom-right around left back to top-right (initially 3 .. L).
+     *
+     * - Right wheel has R vertices indexed 0 .. R-1 in counterclockwise order:
+     *     Index 0: Top intersection vertex (shared with Left wheel index 0, initially holds 1)
+     *     Index 1: Bottom intersection vertex (shared with Left wheel index 1, initially holds 2)
+     *     Index 2 .. R-1: Remaining right-wheel vertices going counterclockwise from bottom-left around right back to top-left (initially L+1 .. L+R-2).
+     *
+     * - Rotation rules:
+     *     1) Pressing L rotates the numbers on the Left wheel clockwise by 1 step:
+     *        Each number at leftWheel[i] moves to leftWheel[(i + 1) % L].
+     *        Because indices 0 and 1 are shared with rightWheel[0] and rightWheel[1],
+     *        rightWheel[0] and rightWheel[1] immediately reflect the updated shared vertices.
+     *
+     *     2) Pressing R rotates the numbers on the Right wheel counterclockwise by 1 step:
+     *        Each number at rightWheel[i] moves to rightWheel[(i + 1) % R].
+     *        Indices 0 and 1 are synced back to leftWheel[0] and leftWheel[1].
+     */
+
+    (function () {
+      // DOM Elements
+      const txtL = document.getElementById('txtL');
+      const txtR = document.getElementById('txtR');
+      const btnGenerate = document.getElementById('btnGenerate');
+      const btnRotateL = document.getElementById('btnRotateL');
+      const btnRotateR = document.getElementById('btnRotateR');
+      const btnScramble = document.getElementById('btnScramble');
+      const btnReset = document.getElementById('btnReset');
+      const moveCounterEl = document.getElementById('moveCounter');
+      const statusBadgeEl = document.getElementById('statusBadge');
+      const canvasWrapper = document.getElementById('canvasWrapper');
+      const canvas = document.getElementById('puzzleCanvas');
+      const ctx = canvas.getContext('2d');
+      const messageToast = document.getElementById('messageToast');
+      const messageToastText = document.getElementById('messageToastText');
+
+      // Puzzle State
+      let L = 6;
+      let R = 6;
+      let leftWheel = [];   // Array of length L (clockwise order starting at top intersection)
+      let rightWheel = [];  // Array of length R (counterclockwise order starting at top intersection)
+      let initialLeft = [];
+      let initialRight = [];
+      let moves = 0;
+      let toastTimeout = null;
+
+      // Smooth Animation State
+      let animState = {
+        active: false,
+        wheel: null,       // 'L' or 'R'
+        progress: 0,       // 0 to 1
+        duration: 190,     // milliseconds
+        startTime: 0,
+        prevLeft: [],
+        prevRight: []
+      };
+
+      // Computed Layout Geometry (updated on resize or generate)
+      let layout = {
+        width: 0,
+        height: 0,
+        leftCenter: { x: 0, y: 0 },
+        rightCenter: { x: 0, y: 0 },
+        radiusL: 100,
+        radiusR: 100,
+        nodeRadius: 20,
+        leftAngles: [],
+        rightAngles: []
+      };
+
+      /**
+       * Displays a non-blocking notification message instead of alert().
+       */
+      function showMessage(text, isError = true) {
+        messageToastText.textContent = text;
+        messageToastText.className = isError
+          ? 'px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-medium shadow-lg'
+          : 'px-4 py-2 rounded-xl bg-slate-800 text-white text-sm font-medium shadow-lg';
+        messageToast.style.opacity = '1';
+
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          messageToast.style.opacity = '0';
+        }, 2600);
+      }
+
+      /**
+       * Initializes or resets the puzzle arrays for given L and R.
+       */
+      function initPuzzle(newL, newR) {
+        L = newL;
+        R = newR;
+
+        // Left wheel: 1, 2, ..., L clockwise starting from top intersection (index 0)
+        leftWheel = [];
+        for (let i = 1; i <= L; i++) {
+          leftWheel.push(i);
+        }
+
+        // Right wheel: 1, 2, L+1, L+2, ..., L+R-2 counterclockwise starting from top intersection (index 0)
+        rightWheel = [1, 2];
+        for (let i = 1; i <= R - 2; i++) {
+          rightWheel.push(L + i);
+        }
+
+        initialLeft = [...leftWheel];
+        initialRight = [...rightWheel];
+        moves = 0;
+        animState.active = false;
+
+        updateUIState();
+        computeGeometry();
+        render();
+      }
+
+      /**
+       * Checks if all numbers on both wheels match their initial solved positions.
+       */
+      function isSolved() {
+        for (let i = 0; i < L; i++) {
+          if (leftWheel[i] !== initialLeft[i]) return false;
+        }
+        for (let i = 0; i < R; i++) {
+          if (rightWheel[i] !== initialRight[i]) return false;
+        }
+        return true;
+      }
+
+      /**
+       * Updates move counter and solved status badge.
+       */
+      function updateUIState() {
+        moveCounterEl.textContent = moves.toString();
+        const solved = isSolved();
+        if (solved) {
+          statusBadgeEl.textContent = moves > 0 ? 'Solved!' : 'Solved';
+          statusBadgeEl.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors';
+        } else {
+          statusBadgeEl.textContent = 'Unsolved';
+          statusBadgeEl.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200 transition-colors';
+        }
+      }
+
+      /**
+       * Performs a single clockwise step on the Left wheel.
+       * @param {boolean} animate - Whether to smoothly animate the transition.
+       */
+      function rotateLeftClockwise(animate = true) {
+        // If an animation is currently running, snap it to completion first
+        if (animState.active) {
+          animState.active = false;
+        }
+
+        const prevLeft = [...leftWheel];
+        const prevRight = [...rightWheel];
+
+        // Clockwise shift: element at i moves to (i + 1) % L
+        const last = leftWheel.pop();
+        leftWheel.unshift(last);
+
+        // Sync the two shared intersection vertices (indices 0 and 1) to the Right wheel
+        rightWheel[0] = leftWheel[0];
+        rightWheel[1] = leftWheel[1];
+
+        moves++;
+        updateUIState();
+
+        if (animate) {
+          startAnimation('L', prevLeft, prevRight);
+        } else {
+          render();
+        }
+      }
+
+      /**
+       * Performs a single counterclockwise step on the Right wheel.
+       * @param {boolean} animate - Whether to smoothly animate the transition.
+       */
+      function rotateRightCounterclockwise(animate = true) {
+        if (animState.active) {
+          animState.active = false;
+        }
+
+        const prevLeft = [...leftWheel];
+        const prevRight = [...rightWheel];
+
+        // Counterclockwise shift: element at i moves to (i + 1) % R
+        const last = rightWheel.pop();
+        rightWheel.unshift(last);
+
+        // Sync the two shared intersection vertices (indices 0 and 1) to the Left wheel
+        leftWheel[0] = rightWheel[0];
+        leftWheel[1] = rightWheel[1];
+
+        moves++;
+        updateUIState();
+
+        if (animate) {
+          startAnimation('R', prevLeft, prevRight);
+        } else {
+          render();
+        }
+      }
+
+      /**
+       * Scrambles the puzzle with random valid L and R moves.
+       */
+      function scramblePuzzle() {
+        animState.active = false;
+        const totalSteps = Math.max(20, (L + R) * 3);
+        for (let s = 0; s < totalSteps; s++) {
+          if (Math.random() < 0.5) {
+            const last = leftWheel.pop();
+            leftWheel.unshift(last);
+            rightWheel[0] = leftWheel[0];
+            rightWheel[1] = leftWheel[1];
+          } else {
+            const last = rightWheel.pop();
+            rightWheel.unshift(last);
+            leftWheel[0] = rightWheel[0];
+            leftWheel[1] = rightWheel[1];
+          }
+        }
+        // Guarantee it didn't accidentally end up solved
+        if (isSolved()) {
+          const last = leftWheel.pop();
+          leftWheel.unshift(last);
+          rightWheel[0] = leftWheel[0];
+          rightWheel[1] = leftWheel[1];
+        }
+        moves = 0;
+        updateUIState();
+        render();
+      }
+
+      /**
+       * Starts a smooth cubic-out rotation animation.
+       */
+      function startAnimation(wheel, prevLeft, prevRight) {
+        animState = {
+          active: true,
+          wheel,
+          progress: 0,
+          duration: 185,
+          startTime: performance.now(),
+          prevLeft,
+          prevRight
+        };
+        requestAnimationFrame(animationLoop);
+      }
+
+      function animationLoop(now) {
+        if (!animState.active) return;
+        const elapsed = now - animState.startTime;
+        const t = Math.min(1, elapsed / animState.duration);
+        // Ease-out cubic
+        animState.progress = 1 - Math.pow(1 - t, 3);
+
+        render();
+
+        if (t < 1) {
+          requestAnimationFrame(animationLoop);
+        } else {
+          animState.active = false;
+          render();
+        }
+      }
+
+      /**
+       * Computes exact circle radii, centers, and vertex angles so that:
+       * 1) Both circles fit comfortably inside the responsive viewport.
+       * 2) The two intersection points of the two circles coincide EXACTLY
+       *    with vertex indices 0 (top) and 1 (bottom) of BOTH wheels.
+       */
+      function computeGeometry() {
+        const rect = canvasWrapper.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+
+        layout.width = rect.width;
+        layout.height = Math.max(rect.height, 420);
+
+        canvas.width = layout.width * dpr;
+        canvas.height = layout.height * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // Angular half-step between the two intersection vertices on each circle:
+        // On Left circle: vertices 0 and 1 are at -alphaL and +alphaL (where alphaL = pi / L)
+        // On Right circle: vertices 0 and 1 are at pi + alphaR and pi - alphaR (where alphaR = pi / R)
+        const alphaL = Math.PI / L;
+        const alphaR = Math.PI / R;
+
+        // If half-chord height between top & bottom intersections is h:
+        //   radiusL = h / sin(alphaL)
+        //   radiusR = h / sin(alphaR)
+        //   leftCenter.x = midX - radiusL * cos(alphaL)
+        //   rightCenter.x = midX + radiusR * cos(alphaR)
+        // Total horizontal span (outer left edge to outer right edge) per unit h:
+        //   spanX_unit = (1 + cos(alphaL)) / sin(alphaL) + (1 + cos(alphaR)) / sin(alphaR)
+        // Total vertical span per unit h:
+        //   spanY_unit = 2 * max(1 / sin(alphaL), 1 / sin(alphaR))
+        const spanXUnit = (1 + Math.cos(alphaL)) / Math.sin(alphaL) + (1 + Math.cos(alphaR)) / Math.sin(alphaR);
+        const spanYUnit = 2 * Math.max(1 / Math.sin(alphaL), 1 / Math.sin(alphaR));
+
+        const padX = Math.max(48, layout.width * 0.08);
+        const padY = Math.max(54, layout.height * 0.10);
+
+        const availW = Math.max(200, layout.width - padX * 2);
+        const availH = Math.max(200, layout.height - padY * 2);
+
+        const h = Math.min(availW / spanXUnit, availH / spanYUnit);
+
+        const radiusL = h / Math.sin(alphaL);
+        const radiusR = h / Math.sin(alphaR);
+
+        // Compute horizontal centering so the entire two-wheel assembly is centered in the canvas
+        const leftExtent = radiusL * (1 + Math.cos(alphaL));
+        const rightExtent = radiusR * (1 + Math.cos(alphaR));
+        const totalW = leftExtent + rightExtent;
+        const startX = (layout.width - totalW) / 2;
+        const midX = startX + leftExtent;
+        const midY = layout.height / 2;
+
+        layout.radiusL = radiusL;
+        layout.radiusR = radiusR;
+        layout.leftCenter = {
+          x: midX - radiusL * Math.cos(alphaL),
+          y: midY
+        };
+        layout.rightCenter = {
+          x: midX + radiusR * Math.cos(alphaR),
+          y: midY
+        };
+
+        // Determine clean node radius based on minimum chord spacing across both wheels
+        const stepChord = 2 * h;
+        const maxDimension = Math.max(L, R);
+        const rawNodeR = Math.min(stepChord * 0.36, 26);
+        layout.nodeRadius = Math.max(12, Math.min(rawNodeR, maxDimension > 18 ? 16 : 24));
+
+        // Precompute exact angles for Left wheel (clockwise from top intersection -alphaL)
+        layout.leftAngles = [];
+        const stepL = (2 * Math.PI) / L;
+        for (let i = 0; i < L; i++) {
+          layout.leftAngles.push(-alphaL + i * stepL);
+        }
+
+        // Precompute exact angles for Right wheel (counterclockwise from top intersection pi + alphaR)
+        layout.rightAngles = [];
+        const stepR = (2 * Math.PI) / R;
+        for (let i = 0; i < R; i++) {
+          layout.rightAngles.push(Math.PI + alphaR - i * stepR);
+        }
+
+        // Position the central L and R HTML buttons accurately at the wheel centers
+        positionCenterButtons();
+      }
+
+      /**
+       * Updates CSS coordinates and sizing for the central L and R buttons.
+       */
+      function positionCenterButtons() {
+        // Ensure buttons don't collide with inner edges when wheels are small (e.g., L=3 or R=3)
+        const minInnerSpace = Math.min(
+          layout.radiusL - layout.nodeRadius * 1.4,
+          layout.radiusR - layout.nodeRadius * 1.4
+        );
+        const btnSize = Math.max(36, Math.min(56, minInnerSpace * 1.1));
+
+        btnRotateL.style.left = `${layout.leftCenter.x}px`;
+        btnRotateL.style.top = `${layout.leftCenter.y}px`;
+        btnRotateL.style.width = `${btnSize}px`;
+        btnRotateL.style.height = `${btnSize}px`;
+
+        btnRotateR.style.left = `${layout.rightCenter.x}px`;
+        btnRotateR.style.top = `${layout.rightCenter.y}px`;
+        btnRotateR.style.width = `${btnSize}px`;
+        btnRotateR.style.height = `${btnSize}px`;
+      }
+
+      /**
+       * Draws a subtle directional arc arrow inside each wheel to reinforce rotation direction.
+       */
+      function drawDirectionGuide(center, radius, isClockwise, color) {
+        const guideR = Math.max(26, radius * 0.54);
+        if (guideR < 28) return;
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+
+        const startAngle = isClockwise ? -Math.PI * 0.72 : -Math.PI * 0.28;
+        const endAngle = isClockwise ? -Math.PI * 0.28 : -Math.PI * 0.72;
+
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, guideR, startAngle, endAngle, !isClockwise);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Arrowhead at endAngle
+        const tipX = center.x + guideR * Math.cos(endAngle);
+        const tipY = center.y + guideR * Math.sin(endAngle);
+        const tangent = endAngle + (isClockwise ? Math.PI / 2 : -Math.PI / 2);
+        const headLen = 7;
+
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(
+          tipX - headLen * Math.cos(tangent - 0.45),
+          tipY - headLen * Math.sin(tangent - 0.45)
+        );
+        ctx.lineTo(
+          tipX - headLen * Math.cos(tangent + 0.45),
+          tipY - headLen * Math.sin(tangent + 0.45)
+        );
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      /**
+       * Renders a single circular number token on the canvas.
+       */
+      function drawNode(x, y, value, theme) {
+        const r = layout.nodeRadius;
+
+        ctx.save();
+
+        // Soft drop shadow
+        ctx.shadowColor = 'rgba(15, 23, 42, 0.12)';
+        ctx.shadowBlur = 6;
+        ctx.shadowOffsetY = 2;
+
+        // Outer halo for shared intersection vertices
+        if (theme === 'shared') {
+          ctx.beginPath();
+          ctx.arc(x, y, r + 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.35)';
+          ctx.fill();
+        }
+
+        // Main circle fill
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+
+        if (theme === 'shared') {
+          ctx.fillStyle = '#fffbeb';
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 2.75;
+        } else if (theme === 'left') {
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#4f46e5';
+          ctx.lineWidth = 2.25;
+        } else {
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#059669';
+          ctx.lineWidth = 2.25;
+        }
+
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.stroke();
+
+        // Number text
+        const fontSize = Math.max(11, Math.round(r * (value >= 10 ? 0.78 : 0.88)));
+        ctx.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        if (theme === 'shared') {
+          ctx.fillStyle = '#92400e';
+        } else if (theme === 'left') {
+          ctx.fillStyle = '#1e1b4b';
+        } else {
+          ctx.fillStyle = '#064e3b';
+        }
+
+        ctx.fillText(String(value), x, y + 0.5);
+        ctx.restore();
+      }
+
+      /**
+       * Main canvas render function.
+       */
+      function render() {
+        ctx.clearRect(0, 0, layout.width, layout.height);
+
+        // 1. Draw subtle translucent fills for both rings
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(layout.leftCenter.x, layout.leftCenter.y, layout.radiusL, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(79, 70, 229, 0.035)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(layout.rightCenter.x, layout.rightCenter.y, layout.radiusR, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(5, 150, 105, 0.035)';
+        ctx.fill();
+        ctx.restore();
+
+        // 2. Draw Ring Tracks
+        ctx.save();
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = 'rgba(99, 102, 241, 0.28)';
+        ctx.beginPath();
+        ctx.arc(layout.leftCenter.x, layout.leftCenter.y, layout.radiusL, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.28)';
+        ctx.beginPath();
+        ctx.arc(layout.rightCenter.x, layout.rightCenter.y, layout.radiusR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // 3. Draw Directional Arrows inside rings
+        drawDirectionGuide(layout.leftCenter, layout.radiusL, true, 'rgba(79, 70, 229, 0.35)');
+        drawDirectionGuide(layout.rightCenter, layout.radiusR, false, 'rgba(5, 150, 105, 0.35)');
+
+        // 4. Compute animated angle offsets if rotating
+        const stepL = (2 * Math.PI) / L;
+        const stepR = (2 * Math.PI) / R;
+        const animOffsetL = (animState.active && animState.wheel === 'L')
+          ? (animState.progress - 1) * stepL
+          : 0;
+        const animOffsetR = (animState.active && animState.wheel === 'R')
+          ? -(animState.progress - 1) * stepR
+          : 0;
+
+        // 5. Draw non-shared Left Wheel nodes (indices 2 .. L-1)
+        for (let i = 2; i < L; i++) {
+          const angle = layout.leftAngles[i] + animOffsetL;
+          const x = layout.leftCenter.x + layout.radiusL * Math.cos(angle);
+          const y = layout.leftCenter.y + layout.radiusL * Math.sin(angle);
+          drawNode(x, y, leftWheel[i], 'left');
+        }
+
+        // 6. Draw non-shared Right Wheel nodes (indices 2 .. R-1)
+        for (let i = 2; i < R; i++) {
+          const angle = layout.rightAngles[i] + animOffsetR;
+          const x = layout.rightCenter.x + layout.radiusR * Math.cos(angle);
+          const y = layout.rightCenter.y + layout.radiusR * Math.sin(angle);
+          drawNode(x, y, rightWheel[i], 'right');
+        }
+
+        // 7. Draw the two shared intersection nodes (indices 0 and 1) on top so they stand out cleanly
+        for (let i = 0; i < 2; i++) {
+          let x, y, val;
+          if (animState.active && animState.wheel === 'L') {
+            const angle = layout.leftAngles[i] + animOffsetL;
+            x = layout.leftCenter.x + layout.radiusL * Math.cos(angle);
+            y = layout.leftCenter.y + layout.radiusL * Math.sin(angle);
+            val = leftWheel[i];
+          } else if (animState.active && animState.wheel === 'R') {
+            const angle = layout.rightAngles[i] + animOffsetR;
+            x = layout.rightCenter.x + layout.radiusR * Math.cos(angle);
+            y = layout.rightCenter.y + layout.radiusR * Math.sin(angle);
+            val = rightWheel[i];
+          } else {
+            const angle = layout.leftAngles[i];
+            x = layout.leftCenter.x + layout.radiusL * Math.cos(angle);
+            y = layout.leftCenter.y + layout.radiusL * Math.sin(angle);
+            val = leftWheel[i];
+          }
+          drawNode(x, y, val, 'shared');
+        }
+      }
+
+      /**
+       * Handles Generate button click: validates inputs L and R and rebuilds the puzzle.
+       */
+      function handleGenerate() {
+        const parsedL = parseInt(txtL.value, 10);
+        const parsedR = parseInt(txtR.value, 10);
+
+        if (isNaN(parsedL) || isNaN(parsedR) || parsedL < 3 || parsedR < 3) {
+          showMessage('Please enter integers ≥ 3 for both L and R.');
+          return;
+        }
+
+        if (parsedL > 36 || parsedR > 36) {
+          showMessage('Maximum supported vertices per wheel is 36 for legibility.');
+          return;
+        }
+
+        txtL.value = parsedL;
+        txtR.value = parsedR;
+        initPuzzle(parsedL, parsedR);
+      }
+
+      // Event Listeners
+      btnGenerate.addEventListener('click', handleGenerate);
+
+      // Allow pressing Enter inside txtL or txtR to generate
+      [txtL, txtR].forEach((input) => {
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            handleGenerate();
+          }
+        });
+      });
+
+      btnRotateL.addEventListener('click', () => rotateLeftClockwise(true));
+      btnRotateR.addEventListener('click', () => rotateRightCounterclockwise(true));
+
+      btnScramble.addEventListener('click', scramblePuzzle);
+      btnReset.addEventListener('click', () => initPuzzle(L, R));
+
+      // Keyboard shortcuts (L / ArrowLeft for Left wheel, R / ArrowRight for Right wheel)
+      window.addEventListener('keydown', (e) => {
+        if (document.activeElement === txtL || document.activeElement === txtR) return;
+        const key = e.key.toLowerCase();
+        if (key === 'l' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          rotateLeftClockwise(true);
+        } else if (key === 'r' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          rotateRightCounterclockwise(true);
+        }
+      });
+
+      // Responsive Canvas Resize Handling
+      window.addEventListener('resize', () => {
+        computeGeometry();
+        render();
+      });
+
+      // Initialize default 6x6 wheels on load
+      window.addEventListener('load', () => {
+        initPuzzle(6, 6);
+      });
+    })();
+  </script>
+</body>
+</html>
